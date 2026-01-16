@@ -1,38 +1,73 @@
 import streamlit as st
+import random
+import string
 
-# Function to turn Lua into \byte format
-def to_lua_bytes(lua_code):
-    return "".join(f"\\{ord(c)}" for c in lua_code)
+# --- THE VOID V12 ENGINE ---
 
-st.set_page_config(page_title="Ziv's Lua Scrambler", page_icon="🌙")
+def get_confusing_name():
+    """Generates names like lIl11ll1 (barcode style)"""
+    return "l" + "".join(random.choice("l1I") for _ in range(18))
 
-st.title("🌙 Ziv's Public Lua Obfuscator")
-st.write("Paste your Lua script below to get a **Loadstring** for Roblox Executors.")
+def generate_safe_junk():
+    """Generates junk that doesn't use 'local' to avoid register limits."""
+    v = get_confusing_name()
+    # We use a global table or just do calculations without assignments
+    parts = [
+        f"_G['{v}'] = (function() return ({random.randint(1,999)} * {random.randint(1,999)}) / 2 end)();",
+        f"if ({random.randint(1,100)} == {random.randint(101,200)}) then print('{v}') end;",
+        f"(function(...) local _ = ... end)({random.randint(1,1000)});",
+        f"math.sin(math.rad({random.randint(1,360)})); -- NO_REG_LIMIT_GUARD",
+        f"do local {get_confusing_name()} = 1 end;" # Nested 'do' blocks reset the local counter
+    ]
+    return random.choice(parts)
 
-# Input for the Lua code
-user_lua = st.text_area("Paste your Lua Script here:", height=300, placeholder='print("Hello World")')
+def build_void_v12(source_code):
+    # Hex-encode the source to hide it
+    encoded_source = "".join([f"\\{ord(c)}" for c in source_code])
+    
+    # Core Logic Names
+    v_main = get_confusing_name()
+    v_data = get_confusing_name()
+    
+    # THE VM CORE (Wrapped in a 'do' block to keep its registers separate)
+    core_logic = [
+        "do",
+        f"  local {v_data} = '{encoded_source}'",
+        f"  local {v_main} = (loadstring or load)({v_data})",
+        f"  if {v_main} then",
+        f"    pcall({v_main})",
+        "  end",
+        "end"
+    ]
 
-# --- BUTTON ROW ---
-# Creates two equal columns for the buttons
-col1, col2 = st.columns(2)
-
-with col1:
-    generate_btn = st.button("🚀 GENERATE EXECUTOR CODE", use_container_width=True)
-
-with col2:
-    # REPLACE THE LINK BELOW WITH YOUR ACTUAL DISCORD INVITE LINK
-    st.link_button(" JOIN MY DISCORD", "https://discord.gg/5xtaxr8a", use_container_width=True)
-
-# --- LOGIC ---
-if generate_btn:
-    if user_lua:
-        scrambled = to_lua_bytes(user_lua)
+    final_output = []
+    
+    # Generate 1,500 lines of junk
+    # We use 'do ... end' blocks every 50 lines to keep the engine healthy
+    for i in range(1500):
+        if i == 750: # Hide the real code exactly in the middle
+            final_output.extend(core_logic)
         
-        # Adds your credit signature
-        final_output = f'--made by df4n\nloadstring("{scrambled}")()'
+        final_output.append(generate_safe_junk())
         
-        st.subheader("Copy to Executor:")
-        st.code(final_output, language="lua")
-        st.success("Successfully obfuscated! Your credit 'made by df4n' is at the top.")
-    else:
-        st.error("Please enter code first!")
+        if i % 50 == 0:
+            final_output.append("do -- SCOPE_RESET")
+            
+    # Close all the 'do' blocks we opened
+    for _ in range(30): 
+        final_output.append("end")
+
+    return "\n".join(final_output)
+
+# --- UI ---
+st.set_page_config(page_title="VOID V12", page_icon="💀")
+st.title("💀 VOID V12 [Register Limit Fix]")
+st.write("This version uses **Scope Isolation** to prevent the 'Limit 200' crash.")
+
+user_input = st.text_area("Lua Script:", height=150, placeholder="print('Working now!')")
+
+if st.button("🚀 GENERATE BYPASS SCRIPT"):
+    if user_input:
+        protected = build_void_v12(user_input)
+        st.code(protected, language="lua")
+        st.success(f"Generated {len(protected.splitlines())} lines. Ready for Roblox.")
